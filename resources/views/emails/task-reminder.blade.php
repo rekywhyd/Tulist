@@ -39,6 +39,10 @@
             background-color: #FEF3C7;
             color: #92400E;
         }
+        .badge-start1hour {
+            background-color: #DBEAFE;
+            color: #1E40AF;
+        }
         .badge-1hour {
             background-color: #FEE2E2;
             color: #991B1B;
@@ -130,15 +134,31 @@
 <body>
     <div class="card">
         <div class="header">
-            @if($reminderType === '1_hour')
+            @if($reminderType === 'start_1_day' || $reminderType === '1_day')
+                <div class="badge badge-1day">📅 Starts Tomorrow</div>
+                <div class="title">Task Starting Tomorrow</div>
+                <div class="subtitle">
+                    Hello <strong>{{ $user->name }}</strong>, you have a task scheduled to start tomorrow.
+                </div>
+            @elseif($reminderType === 'start_1_hour')
+                <div class="badge badge-start1hour">⏰ Starts in 1 Hour</div>
+                <div class="title">Task Starting Soon</div>
+                <div class="subtitle">
+                    Hello <strong>{{ $user->name }}</strong>, your task is scheduled to start in less than 1 hour.
+                </div>
+            @elseif($reminderType === 'end_1_hour' || $reminderType === '1_hour')
                 <div class="badge badge-1hour">⏰ Due in 1 Hour</div>
+                <div class="title">Task Deadline Reminder</div>
+                <div class="subtitle">
+                    Hello <strong>{{ $user->name }}</strong>, your task deadline is approaching in less than 1 hour.
+                </div>
             @else
-                <div class="badge badge-1day">📅 Due Tomorrow</div>
+                <div class="badge badge-1hour">⏰ Task Reminder</div>
+                <div class="title">Task Reminder</div>
+                <div class="subtitle">
+                    Hello <strong>{{ $user->name }}</strong>, here is a reminder for your upcoming task.
+                </div>
             @endif
-            <div class="title">Task Deadline Reminder</div>
-            <div class="subtitle">
-                Hello <strong>{{ $user->name }}</strong>, you have a task that is approaching its deadline.
-            </div>
         </div>
 
         <div class="task-box">
@@ -151,12 +171,23 @@
 
             <div class="task-meta">
                 <div class="meta-item">
-                    <span>🗓️ <strong>Due:</strong> {{ $dueFormatted }}</span>
+                    <span>🗓️ <strong>Date:</strong> {{ $task->due_date ? $task->due_date->format('M d, Y') : '-' }}</span>
                 </div>
+                @if($task->start_time)
+                    <div class="meta-item">
+                        <span>▶️ <strong>Start:</strong> {{ $task->start_time->format('H:i') }}</span>
+                    </div>
+                @endif
+                @if($task->end_time)
+                    <div class="meta-item">
+                        <span>⏰ <strong>End:</strong> {{ $task->end_time->format('H:i') }}</span>
+                    </div>
+                @endif
                 @if($task->priority)
                     <div class="meta-item">
                         @php
                             $pClass = match(strtolower($task->priority)) {
+                                'urgent' => 'priority-high',
                                 'high' => 'priority-high',
                                 'medium' => 'priority-medium',
                                 default => 'priority-low',

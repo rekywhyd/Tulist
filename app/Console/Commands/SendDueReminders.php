@@ -25,19 +25,20 @@ class SendDueReminders extends Command
      *
      * @var string
      */
-    protected $description = 'Send in-app notifications and emails for tasks approaching their due date (1 day before and 1 hour before)';
+    protected $description = 'Send in-app notifications and emails for tasks (1 day before start time, 1 hour before start time, and 1 hour before end time)';
 
     /**
      * Execute the console command.
      */
     public function handle()
     {
-        $now = Carbon::now();
+        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($timezone);
         $sentCount = 0;
         $emailSentCount = 0;
 
         // Fetch tasks that are uncompleted and have a due date >= today
-        // We only care about tasks due within the next ~25 hours
+        // Fetch up to 2 days ahead to catch 1-day-before start time reminders
         $tasks = Task::with(['user', 'workspaces.members'])
             ->where('completed', false)
             ->whereNotNull('due_date')
@@ -46,36 +47,64 @@ class SendDueReminders extends Command
             ->get();
 
         foreach ($tasks as $task) {
-            $timeStr = $task->end_time ? $task->end_time->format('H:i:s') : '23:59:59';
-            $dueDateTimeStr = $task->due_date->format('Y-m-d') . ' ' . $timeStr;
-            $dueDateTime = Carbon::createFromFormat('Y-m-d H:i:s', $dueDateTimeStr);
+            $reminders = [];
 
-            if ($now->gt($dueDateTime)) {
-                continue; // Already passed
+            // 1 & 2: Start Time Reminders (1 Day Before Start, 1 Hour Before Start)
+            $hasStartTime = !empty($task->start_time);
+            $startTimeStr = $hasStartTime ? $task->start_time->format('H:i:s') : '00:00:00';
+            $startDateTime = Carbon::createFromFormat('Y-m-d H:i:s', $task->due_date->format('Y-m-d') . ' ' . $startTimeStr, $timezone);
+            $diffStartMinutes = $now->diffInMinutes($startDateTime, false);
+            $startTimeLabel = $hasStartTime ? $task->start_time->format('H:i') : '00:00';
+
+            // 1. Pengingat 1 Hari Sebelum start time (antara 23 dan 25 jam sebelum start time)
+            if ($diffStartMinutes <= 1500 && $diffStartMinutes >= 1380) {
+                $reminders[] = [
+                    'type' => 'start_1_day',
+                    'title' => '📅 Task Starts Tomorrow',
+                    'message' => $hasStartTime
+                        ? "Task \"{$task->title}\" starts tomorrow at {$startTimeLabel}."
+                        : "Task \"{$task->title}\" is scheduled for tomorrow.",
+                ];
             }
 
-            $diffMinutes = $now->diffInMinutes($dueDateTime, false);
-            
-            $reminderType = null;
-            $title = '';
-            $message = '';
-
-            // 1 Day Before Reminder (between 23.5 and 24.5 hours)
-            if ($diffMinutes <= 1470 && $diffMinutes >= 1410) {
-                $reminderType = '1_day';
-                $title = '📅 Due Tomorrow';
-                $message = "Task \"{$task->title}\" due tomorrow.";
-            } 
-            // 1 Hour Before Reminder (between 0 and 65 minutes)
-            elseif ($diffMinutes <= 65 && $diffMinutes > 0) {
-                $reminderType = '1_hour';
-                $timeLabel = $task->end_time ? $task->end_time->format('H:i') : '23:59';
-                $title = '⏰ Due in 1 Hour';
-                $message = "Task \"{$task->title}\" is due soon at {$timeLabel} (in less than 1 hour).";
+            // 2. Pengingat 1 Jam Sebelum start time (antara 1 s/d 65 menit sebelum start time)
+            if ($hasStartTime && $diffStartMinutes <= 65 && $diffStartMinutes > 0) {
+                $reminders[] = [
+                    'type' => 'start_1_hour',
+                    'title' => '⏰ Starts in 1 Hour',
+                    'message' => "Task \"{$task->title}\" starts soon at {$startTimeLabel} (in less than 1 hour).",
+                ];
             }
 
-            if ($reminderType) {
-                $recipients = $this->getRecipients($task);
+            // 3. Pengingat 1 Jam Sebelum end time (antara 1 s/d 65 menit sebelum end time)
+            $hasEndTime = !empty($task->end_time);
+            $endTimeStr = $hasEndTime ? $task->end_time->format('H:i:s') : '23:59:59';
+            $endDateTime = Carbon::createFromFormat('Y-m-d H:i:s', $task->due_date->format('Y-m-d') . ' ' . $endTimeStr, $timezone);
+            if ($hasStartTime && $endDateTime->lt($startDateTime)) {
+                $endDateTime->addDay();
+            }
+            $diffEndMinutes = $now->diffInMinutes($endDateTime, false);
+            $endTimeLabel = $hasEndTime ? $task->end_time->format('H:i') : '23:59';
+
+            if ($diffEndMinutes <= 65 && $diffEndMinutes > 0) {
+                $reminders[] = [
+                    'type' => 'end_1_hour',
+                    'title' => '⏰ Due in 1 Hour',
+                    'message' => "Task \"{$task->title}\" is due soon at {$endTimeLabel} (in less than 1 hour).",
+                ];
+            }
+
+            if (empty($reminders)) {
+                continue;
+            }
+
+            $recipients = $this->getRecipients($task);
+
+            foreach ($reminders as $reminder) {
+                $reminderType = $reminder['type'];
+                $title = $reminder['title'];
+                $message = $reminder['message'];
+
                 foreach ($recipients as $user) {
                     $userId = $user->id;
                     $exists = Notification::where('user_id', $userId)
@@ -96,6 +125,8 @@ class SendDueReminders extends Command
                                 'task_title' => $task->title,
                                 'reminder_type' => $reminderType,
                                 'due_date' => $task->due_date->toDateString(),
+                                'start_time' => $task->start_time ? $task->start_time->format('H:i') : null,
+                                'end_time' => $task->end_time ? $task->end_time->format('H:i') : null,
                             ],
                         ]);
                         $sentCount++;
@@ -107,7 +138,7 @@ class SendDueReminders extends Command
                                     ->send(new TaskDueReminderMail($user, $task, $reminderType));
                                 $emailSentCount++;
                             } catch (\Throwable $e) {
-                                Log::error("Failed to send due reminder email to {$user->email} for task {$task->id}: " . $e->getMessage());
+                                Log::error("Failed to send due reminder email ({$reminderType}) to {$user->email} for task {$task->id}: " . $e->getMessage());
                             }
                         }
                     }
