@@ -1,36 +1,97 @@
-# Tulist - Aplikasi Manajemen Tugas
+# Tulist — Aplikasi Manajemen Tugas & Kolaborasi Workspace
 
-Tulist adalah aplikasi web berbasis Laravel untuk manajemen tugas harian. Aplikasi ini memungkinkan pengguna untuk membuat, mengelola, dan melacak tugas serta subtugas dengan fitur autentikasi, termasuk login melalui Google.
+**Tulist** adalah aplikasi web manajemen tugas harian dan kolaborasi tim berbasis **Laravel 12**. Aplikasi ini membantu pengguna mengelola jadwal tugas pribadi maupun bersama tim dalam *workspace*, lengkap dengan prioritas, lampiran file, komentar `@mention`, tampilan kalender, laporan riwayat siap cetak, serta pengingat otomatis melalui notifikasi aplikasi dan email.
 
-## Deskripsi Proyek
+---
 
-Aplikasi ini dibangun menggunakan framework Laravel 12 dengan frontend yang menggunakan Tailwind CSS, Alpine.js, dan Vite. Fitur utama meliputi:
-- **Manajemen Tugas Lanjutan**: Prioritas, tanggal jatuh tempo, subtugas, dan kategorisasi (Hari Ini, Besok, Mendatang, Riwayat, Overdue).
-- **Workspace & Kolaborasi**: Buat ruang kerja (workspace), undang anggota, dan kelola peran (Admin/Member) dengan kontrol akses yang aman (RBAC).
-- **Komentar Tugas & @Mentions**: Berdiskusi langsung pada tugas dan gunakan tag @mention untuk memanggil anggota lain.
-- **Tampilan Jadwal (Schedule)**: Visualisasi tugas berbasis kalender/jadwal untuk mempermudah perencanaan.
-- **Sistem Notifikasi**: Pemberitahuan untuk undangan workspace, tag mention, dan aktivitas lainnya.
-- **Manajemen Profil**: Personalisasi akun dengan fitur unggah foto profil.
-- **Laporan Riwayat**: Rekapitulasi laporan tugas yang telah selesai.
-- **Onboarding Tour**: Panduan interaktif bagi pengguna baru.
-- **Autentikasi & Keamanan**: Login email/password standar dan integrasi Google OAuth (Laravel Breeze).
-- **Dashboard Responsif**: Desain UI modern yang berjalan lancar di desktop dan mobile.
+## Daftar Isi
+
+- [Teknologi yang Digunakan](#teknologi-yang-digunakan)
+- [Fitur Utama](#fitur-utama)
+- [Persyaratan Sistem](#persyaratan-sistem)
+- [Panduan Instalasi](#panduan-instalasi)
+- [Konfigurasi Tambahan](#konfigurasi-tambahan)
+  - [Google OAuth (Login dengan Google)](#1-konfigurasi-google-oauth-opsional)
+  - [Email SMTP (Verifikasi, Undangan & Pengingat)](#2-konfigurasi-email-smtp)
+  - [Scheduler Pengingat Otomatis](#3-scheduler-pengingat-otomatis)
+- [Menjalankan Aplikasi](#menjalankan-aplikasi)
+- [Panduan Penggunaan & Rute Utama](#panduan-penggunaan--rute-utama)
+- [Struktur Proyek](#struktur-proyek)
+- [Pengujian](#pengujian)
+- [Troubleshooting](#troubleshooting)
+- [Lisensi](#lisensi)
+
+---
+
+## Teknologi yang Digunakan
+
+| Komponen | Teknologi / Paket |
+| --- | --- |
+| **Backend Framework** | PHP ^8.2, Laravel Framework ^12.0 |
+| **Autentikasi** | Laravel Breeze ^2.3 (Email Verification & Custom Password Reset), Laravel Socialite ^5.27 (Google OAuth) |
+| **Frontend** | Blade Templates, Tailwind CSS ^3.1, Alpine.js ^3.4, Font Awesome ^7.1 |
+| **Build Tool** | Vite ^6.0 (`laravel-vite-plugin`), PostCSS, Autoprefixer |
+| **Task Scheduling & Mail** | Laravel Scheduler (`routes/console.php`), Laravel Mail (`SMTP` / `log`) |
+| **Database** | MySQL / PostgreSQL / SQLite |
+| **Testing & Dev Tools** | PHPUnit ^11.5, Laravel Pail, Laravel Pint, Concurrently |
+
+---
+
+## Fitur Utama
+
+### 1. Manajemen Tugas Lanjutan
+- **Detail Tugas Lengkap**: Judul, deskripsi, tanggal jatuh tempo (`due_date`), waktu mulai (`start_time`), waktu selesai (`end_time`), serta tingkat prioritas (**Urgent**, **High**, **Normal**, **Low**).
+- **Kategorisasi Otomatis di Dashboard (`/home`)**:
+  - **Today**: Tugas yang jatuh tempo hari ini dan belum melewati `end_time`.
+  - **Tomorrow**: Tugas yang jatuh tempo besok.
+  - **Upcoming**: Tugas untuk hari-hari berikutnya.
+  - **Overdue**: Tugas yang belum selesai dan sudah melewati tanggal jatuh tempo atau melewati `end_time` pada hari ini.
+  - **History**: Tugas yang telah ditandai selesai (`completed_at`).
+- **Pengurutan Hirarki (`orderedHierarchy`)**: Tugas diurutkan otomatis berdasarkan status penyelesaian, kedekatan tenggat (`due_date`, `start_time`, `end_time`), dan prioritas (`Urgent` → `High` → `Normal` → `Low`).
+- **Lampiran File (Attachments)**: Unggah banyak lampiran sekaligus per tugas (format: `jpg`, `jpeg`, `png`, `webp`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, maksimal 10 MB per file).
+- **Aksi Cepat & Pencarian**: Pencarian tugas *real-time* berdasarkan judul/deskripsi (`/tasks/search`), duplikasi tugas beserta penyalinan file lampirannya (`/tasks/{id}/duplicate`), serta edit/hapus tugas dengan pemeriksaan hak akses.
+
+### 2. Workspace & Kolaborasi Tim (RBAC)
+- **Multi-Workspace**: Satu tugas dapat ditautkan ke satu atau beberapa workspace sekaligus (`task_workspace`), atau disimpan sebagai tugas pribadi.
+- **Undangan Anggota**: Undang anggota baru ke workspace melalui email (mendukung pengiriman email via `WorkspaceInvitationMail` dan notifikasi dalam aplikasi untuk menerima/menolak undangan).
+- **Role-Based Access Control (RBAC)**:
+  - Pembuat workspace otomatis menjadi **Admin**.
+  - **Admin** dapat mengubah informasi workspace, menghapus workspace, mengundang/menghapus anggota, mengubah peran anggota (`admin` / `member`), serta memodifikasi semua tugas di dalam workspace.
+  - **Member** dapat melihat tugas di workspace, berdiskusi di komentar, dan memodifikasi tugas yang dibuatnya sendiri.
+- **Pelacakan Tugas Belum Dibaca**: Indikator tugas baru/belum dibaca per workspace (`task_reads` & `last_viewed_at`) lengkap dengan aksi tandai sudah dibaca.
+
+### 3. Komentar Tugas & `@Mentions`
+- **Diskusi Per Tugas**: Tambahkan komentar saat membuat tugas baru (*Initial Comments*) maupun di modal detail/edit tugas.
+- **Autocomplete `@mention`**: Ketik `@` untuk memunculkan daftar saran anggota workspace terkait dan kirim notifikasi mention otomatis ke pengguna yang disebut.
+
+### 4. Tampilan Jadwal / Kalender (`/schedule`)
+- Visualisasi tugas dalam **kalender bulanan** interaktif (navigasi bulan dan tahun).
+- Pengelompokan daftar tugas **Today**, **Upcoming**, **All**, dan **Completed** langsung di halaman jadwal.
+
+### 5. Sistem Pengingat Otomatis & Notifikasi
+- **Panel Notifikasi In-App**: Menampilkan jumlah notifikasi belum dibaca, notifikasi mention, undangan workspace (tombol *Accept* / *Decline*), dan pengingat tugas, dengan aksi tandai semua sudah dibaca atau hapus semua.
+- **Pengingat Jadwal Tugas (`notifications:send-due-reminders`)**: Perintah Artisan yang berjalan setiap 10 menit untuk mengirim notifikasi in-app dan email (`TaskDueReminderMail`) pada 3 kondisi:
+  1. **1 hari sebelum `start_time`** (`start_1_day`)
+  2. **1 jam sebelum `start_time`** (`start_1_hour`)
+  3. **1 jam sebelum `end_time`** (`end_1_hour`)
+
+### 6. Laporan Riwayat, Profil, Bantuan & Onboarding
+- **Laporan Riwayat (`/history/report`)**: Rekap tugas yang telah selesai, dapat difilter berdasarkan workspace, dicetak langsung / disimpan ke PDF (`window.print`), serta opsi bersihkan riwayat (*Clear History*) untuk tugas yang berhak dimodifikasi.
+- **Manajemen Profil (`/profile`)**: Ubah nama, email, password, hapus akun, serta unggah/hapus foto profil (maksimal 2 MB).
+- **Onboarding Tour Interaktif**: Panduan bertahap untuk pengguna baru yang melacak progres penyelesaian di halaman `home`, `schedule`, `workspace`, `workspace_selected`, `profile`, `help`, dan `privacy`.
+- **Pusat Bantuan & Kebijakan (`/help`, `/privacy`, `/about`, `/contact`)**: Formulir bantuan mengirim laporan kendala langsung ke email admin (`HelpRequestMail`).
+
+---
 
 ## Persyaratan Sistem
 
-Sebelum menginstal dan menjalankan aplikasi ini, pastikan sistem Anda memenuhi persyaratan berikut:
+Pastikan perangkat Anda sudah terpasang:
+- **PHP** >= 8.2 (beserta ekstensi umum Laravel seperti `pdo_mysql`/`pdo_sqlite`, `mbstring`, `openssl`, `fileinfo`, `tokenizer`, `xml`, `ctype`, `json`)
+- **Composer**
+- **Node.js** >= 18 & **npm**
+- **Database**: MySQL, PostgreSQL, atau SQLite
 
-### Software yang Diperlukan
-- **PHP**: Versi 8.2 atau lebih tinggi
-- **Composer**: Untuk manajemen dependensi PHP
-- **Node.js**: Versi 18 atau lebih tinggi (untuk npm dan Vite)
-- **npm**: Biasanya sudah terinstall dengan Node.js
-- **Database**: MySQL, PostgreSQL, atau SQLite (disarankan MySQL untuk produksi)
-- **Web Server**: Apache atau Nginx (untuk produksi), atau gunakan `php artisan serve` untuk development
-
-### Verifikasi Instalasi
-Jalankan perintah berikut untuk memverifikasi instalasi:
-
+Verifikasi versi tool yang terpasang:
 ```bash
 php --version
 composer --version
@@ -38,247 +99,248 @@ node --version
 npm --version
 ```
 
-## Instalasi
+---
 
-Ikuti langkah-langkah berikut untuk menginstal aplikasi dari awal:
+## Panduan Instalasi
 
 ### 1. Clone Repository
 ```bash
 git clone <URL_REPOSITORY_ANDA>
-cd tulist
+cd laravel_todolist
 ```
 
-### 2. Install Dependensi PHP
+### 2. Install Dependensi PHP & JavaScript
 ```bash
 composer install
-```
-Perintah ini akan mengunduh semua dependensi PHP yang diperlukan dari `composer.json`.
-
-### 3. Konfigurasi Environment
-Salin file `.env.example` ke `.env`:
-```bash
-cp .env.example .env
-```
-Atau di Windows:
-```bash
-copy .env.example .env
+npm install
 ```
 
-### 4. Generate Application Key
-```bash
-php artisan key:generate
-```
-Ini akan mengisi `APP_KEY` di file `.env` secara otomatis.
-
-### 5. Konfigurasi Database
-Edit file `.env` dan atur konfigurasi database. Contoh untuk MySQL:
+### 3. Konfigurasi File `.env`
+Jika file `.env` belum ada (atau tersedia `.env.example`), buat file `.env` pada root proyek dan pastikan konfigurasi utama seperti berikut:
 
 ```env
+APP_NAME=Tulist
+APP_ENV=local
+APP_KEY=
+APP_DEBUG=true
+APP_TIMEZONE=Asia/Jakarta
+APP_URL=http://localhost:8000
+
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=tulist
 DB_USERNAME=root
-DB_PASSWORD=your_password
+DB_PASSWORD=
 ```
 
-Untuk SQLite (lebih sederhana untuk development):
-```env
-DB_CONNECTION=sqlite
-DB_DATABASE=/absolute/path/to/database/database.sqlite
-```
+> **Alternatif SQLite (Development Cepat):**
+> ```env
+> DB_CONNECTION=sqlite
+> ```
+> Lalu buat file kosong `database/database.sqlite` sebelum menjalankan migrasi.
 
-Jika menggunakan SQLite, buat file database:
+### 4. Generate Application Key & Storage Link
 ```bash
-touch database/database.sqlite
+php artisan key:generate
+php artisan storage:link
 ```
+> **Penting:** `php artisan storage:link` wajib dijalankan agar foto profil (`storage/app/public/profile-photos`) dan lampiran tugas (`storage/app/public/task_attachments`) dapat diakses dari browser melalui `/storage/...`.
 
-### 6. Jalankan Migrasi Database
+### 5. Jalankan Migrasi Database
 ```bash
 php artisan migrate
 ```
-Perintah ini akan membuat tabel-tabel yang diperlukan di database berdasarkan file migrasi di `database/migrations/`.
 
-### 7. Install Dependensi JavaScript
+### 6. Build Assets Frontend
+Untuk mode development:
 ```bash
-npm install
+npm run dev
 ```
-Ini akan mengunduh semua dependensi frontend dari `package.json`.
-
-### 8. Build Assets Frontend
-Untuk production:
+Untuk mode production:
 ```bash
 npm run build
 ```
 
-Untuk development (dengan hot reload):
-```bash
-npm run dev
-```
+---
 
-## Konfigurasi Autentikasi Google (Opsional)
+## Konfigurasi Tambahan
 
-Jika Anda ingin menggunakan fitur login melalui Google:
+### 1. Konfigurasi Google OAuth (Opsional)
+Agar tombol **Login with Google** berfungsi:
+1. Buka [Google Cloud Console](https://console.cloud.google.com/) dan buat atau pilih proyek.
+2. Konfigurasikan **OAuth consent screen**, lalu buka **Credentials** → **Create Credentials** → **OAuth client ID** (*Web application*).
+3. Tambahkan **Authorized redirect URI**:
+   - `http://127.0.0.1:8000/auth/google/callback` (atau sesuaikan dengan `APP_URL` Anda).
+4. Tambahkan kredensial berikut ke `.env`:
 
-### 1. Buat Proyek di Google Cloud Console
-- Kunjungi [Google Cloud Console](https://console.cloud.google.com/)
-- Buat proyek baru atau pilih proyek yang ada
-- Aktifkan Google+ API
-
-### 2. Buat Credentials OAuth
-- Pergi ke "Credentials" di menu sebelah kiri
-- Klik "Create Credentials" > "OAuth 2.0 Client IDs"
-- Pilih "Web application"
-- Tambahkan URI redirect: `http://localhost:8000/auth/google/callback` (sesuaikan dengan domain Anda)
-
-### 3. Konfigurasi di .env
-Tambahkan ke file `.env`:
 ```env
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
+GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
 ```
 
-## Konfigurasi Email (Opsional)
+### 2. Konfigurasi Email SMTP
+Karena aplikasi menggunakan verifikasi email (`MustVerifyEmail`), reset password, undangan workspace, formulir bantuan, dan email pengingat tenggat tugas, atur konfigurasi mail di `.env`.
 
-Aplikasi ini menggunakan email untuk fitur seperti verifikasi email, reset password, dan notifikasi. Secara default, email akan disimpan ke log file. Untuk mengirim email sesungguhnya (misalnya ke Gmail), ikuti langkah-langkah berikut:
-
-### Menggunakan Gmail SMTP
-
-#### 1. Aktifkan 2-Factor Authentication di Gmail
-- Kunjungi [Akun Google](https://myaccount.google.com/)
-- Pergi ke "Keamanan" > "Verifikasi 2 langkah"
-- Aktifkan verifikasi 2 langkah jika belum
-
-#### 2. Buat App Password
-- Di halaman "Keamanan", cari "Kata sandi aplikasi"
-- Pilih "Mail" dan "Komputer Windows" (atau perangkat lain)
-- Salin kata sandi aplikasi yang dihasilkan (16 karakter)
-
-#### 3. Konfigurasi di .env
-Tambahkan atau edit konfigurasi berikut di file `.env`:
-
+Contoh menggunakan **Gmail SMTP** (dengan *App Password* dari akun Google yang sudah mengaktifkan *2-Step Verification*):
 ```env
 MAIL_MAILER=smtp
 MAIL_HOST=smtp.gmail.com
 MAIL_PORT=587
 MAIL_USERNAME=your_gmail@gmail.com
-MAIL_PASSWORD=your_app_password
+MAIL_PASSWORD=your_16_char_app_password
 MAIL_ENCRYPTION=tls
 MAIL_FROM_ADDRESS=your_gmail@gmail.com
 MAIL_FROM_NAME="${APP_NAME}"
 ```
 
-Ganti:
-- `your_gmail@gmail.com` dengan alamat Gmail Anda
-- `your_app_password` dengan kata sandi aplikasi yang Anda buat (bukan kata sandi akun Gmail biasa)
+> Untuk pengujian lokal tanpa mengirim email sungguhan, gunakan `MAIL_MAILER=log` (email tercatat di `storage/logs/laravel.log`) atau layanan sandbox seperti Mailtrap.
 
-#### 4. Test Pengiriman Email
-Untuk menguji, Anda bisa membuat akun baru atau menggunakan fitur reset password. Email akan dikirim ke alamat yang ditentukan.
+### 3. Scheduler Pengingat Otomatis
+Di `routes/console.php`, command `notifications:send-due-reminders` dijadwalkan berjalan setiap 10 menit (`everyTenMinutes()`).
 
-**Catatan:** Jika menggunakan Gmail, pastikan akun Gmail Anda tidak memblokir aplikasi less secure. App password sudah cukup aman.
+- **Jalankan manual (untuk testing):**
+  ```bash
+  php artisan notifications:send-due-reminders
+  ```
+- **Mode Development (berjalan terus di terminal):**
+  ```bash
+  php artisan schedule:work
+  ```
+- **Mode Production (Linux Cron):**
+  ```cron
+  * * * * * cd /path/to/laravel_todolist && php artisan schedule:run >> /dev/null 2>&1
+  ```
 
-### Menggunakan Mailtrap (untuk Testing)
-Untuk testing tanpa mengirim email sesungguhnya:
-- Daftar di [Mailtrap](https://mailtrap.io/)
-- Buat inbox baru
-- Salin kredensial SMTP dari Mailtrap
-- Konfigurasi di .env seperti di atas, tapi gunakan host dan kredensial dari Mailtrap
+---
 
 ## Menjalankan Aplikasi
 
-### Mode Development
+### Opsi A — Menjalankan Semua Service Sekaligus (Direkomendasikan untuk Development)
+`composer.json` sudah menyediakan script `dev` yang menjalankan Laravel server, queue listener, log viewer (`pail`), dan Vite secara bersamaan:
+```bash
+composer run dev
+```
+Jika ingin pengingat tugas berjalan otomatis selama development, buka terminal terpisah dan jalankan:
+```bash
+php artisan schedule:work
+```
+
+### Opsi B — Menjalankan Secara Terpisah
+Terminal 1 (Backend):
 ```bash
 php artisan serve
 ```
-Aplikasi akan berjalan di `http://localhost:8000`
-
-Jika menggunakan Vite untuk development:
+Terminal 2 (Frontend Vite):
 ```bash
 npm run dev
 ```
 
-### Mode Production
-Pastikan untuk build assets dan konfigurasikan web server (Apache/Nginx) untuk menunjuk ke folder `public`.
+Akses aplikasi di `http://localhost:8000` (atau `http://127.0.0.1:8000`).
 
-## Penggunaan Aplikasi
+---
 
-### Registrasi dan Login
-1. Akses halaman utama (`/`)
-2. Klik "Register" untuk membuat akun baru
-3. Atau login dengan email/password yang sudah ada
-4. Opsional: Login dengan Google
+## Panduan Penggunaan & Rute Utama
 
-### Manajemen Tugas
-1. Setelah login, akses `/home` untuk dashboard tugas
-2. Klik "Add task or reminder" untuk membuat tugas baru
-3. Isi judul, deskripsi, tanggal jatuh tempo, dan prioritas
-4. Tambahkan subtugas jika diperlukan
-5. Tugas akan muncul di kategori yang sesuai (Today, Tomorrow, Upcoming)
+| Rute | Deskripsi | Akses |
+| --- | --- | --- |
+| `/` | Halaman landing (*welcome*) | Publik |
+| `/about`, `/contact` | Halaman informasi & kontak | Publik |
+| `/auth/google` | Login/registrasi menggunakan akun Google | Publik |
+| `/home` | Dashboard utama tugas (Today, Tomorrow, Upcoming, Overdue, History) | Auth + Verified |
+| `/schedule` | Kalender bulanan dan pengelompokan jadwal tugas | Auth + Verified |
+| `/workspace` | Daftar workspace, undangan, manajemen anggota/peran, dan tugas tim | Auth + Verified |
+| `/history/report` | Laporan tugas selesai dengan filter workspace dan dukungan cetak/PDF | Auth + Verified |
+| `/profile` | Pengaturan profil, foto profil, password, dan penghapusan akun | Auth + Verified |
+| `/help`, `/privacy` | Halaman bantuan (kirim tiket ke email admin) dan kebijakan privasi | Auth |
 
-### Fitur Workspaces & Kolaborasi
-1. Akses halaman **Workspace** (`/workspace`) untuk membuat ruang kerja baru
-2. Undang anggota ke workspace menggunakan alamat email mereka
-3. Atur *Role* (peran) anggota sebagai **Admin** (memiliki kontrol penuh terhadap workspace) atau **Member** (akses terbatas sesuai tugas)
-4. Tugas yang dibuat di dalam workspace dapat dilihat, diubah (sesuai role), dan didiskusikan bersama
+### Alur Kerja Singkat
+1. **Daftar & Verifikasi**: Buat akun melalui `/register` (atau login dengan Google). Pastikan verifikasi email selesai agar bisa mengakses dashboard.
+2. **Buat Tugas**: Klik tombol **New Task**, lalu isi field wajib bertanda `*` (**Title**, **Due Date**, **Start Time**, **End Time**, **Priority**). Anda juga bisa menambahkan **Description**, memilih **Workspaces**, mengunggah **Attachments**, dan menulis **Initial Comments**.
+3. **Kolaborasi di Workspace**: Buat workspace di `/workspace`, undang anggota via email, dan kelola peran **Admin** atau **Member**. Gunakan `@` pada komentar tugas untuk melakukan *mention*.
+4. **Pantau Jadwal & Laporan**: Gunakan `/schedule` untuk memantau kalender bulanan dan `/history/report` untuk mencetak rekap tugas selesai.
 
-### Fitur Tambahan & Kolaborasi
-- **Tampilan Schedule**: Akses menu **Schedule** (`/schedule`) untuk melihat penyebaran tugas dalam format waktu/kalender
-- **Komentar & Mentions**: Buka detail tugas untuk menambahkan komentar. Gunakan simbol `@` untuk melakukan *mention* ke anggota workspace
-- **Notifikasi**: Cek ikon bel notifikasi di pojok kanan atas untuk menerima undangan workspace atau *mention*
-- **Laporan Riwayat**: Hasilkan dan unduh laporan aktivitas tugas di halaman riwayat
-- **Manajemen Profil**: Kunjungi halaman profil untuk mengganti foto profil dan mengatur preferensi akun
-- **Manajemen Tugas Cepat**: Fitur duplikasi tugas, tambah subtugas, ubah penamaan, hingga tandai selesai dengan mudah
+---
 
 ## Struktur Proyek
 
-```
-tulist/
-├── app/                    # Kode aplikasi Laravel
-├── bootstrap/              # Bootstrap aplikasi
-├── config/                 # Konfigurasi
-├── database/               # Migrasi dan seeders
-├── public/                 # Assets publik
-├── resources/             # Views dan assets frontend
-│   ├── css/
-│   ├── js/
+```text
+laravel_todolist/
+├── app/
+│   ├── Console/Commands/
+│   │   └── SendDueReminders.php         # Command pengingat tugas otomatis (in-app & email)
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   │   ├── Auth/                    # Autentikasi Breeze & GoogleAuthController
+│   │   │   ├── NotificationController.php
+│   │   │   ├── OnboardingController.php
+│   │   │   ├── PageController.php       # Halaman about, contact, help, privacy
+│   │   │   ├── ProfileController.php    # Profil & foto profil
+│   │   │   ├── TaskCommentController.php# Komentar tugas & @mentions
+│   │   │   ├── TaskController.php       # CRUD tugas, lampiran, duplikasi, jadwal, laporan
+│   │   │   └── WorkspaceController.php  # Workspace, undangan, & RBAC anggota
+│   │   └── Middleware/                  # RoleMiddleware, SetLocale
+│   ├── Mail/                            # HelpRequestMail, TaskDueReminderMail, WorkspaceInvitationMail
+│   ├── Models/                          # User, Task, TaskAttachment, TaskComment, TaskView, Workspace, WorkspaceInvitation, Notification
+│   └── Notifications/                   # CustomResetPassword
+├── config/                              # Konfigurasi app, auth, mail, services (Google OAuth), dll.
+├── database/
+│   └── migrations/                      # Skema tabel users, tasks, task_attachments, workspaces, task_comments, notifications, dll.
+├── public/                              # Entry point publik & symlink storage
+├── resources/
+│   ├── css/ & js/                       # Sumber asset Tailwind CSS & Alpine.js
 │   └── views/
-├── routes/                 # Definisi routes
-├── storage/                # File storage
-├── tests/                  # Unit dan feature tests
-├── vendor/                 # Dependensi Composer (akan dibuat setelah install)
+│       ├── auth/                        # Halaman login, register, reset password, verifikasi email
+│       ├── components/                  # Komponen Blade & onboarding-tour.blade.php
+│       ├── emails/                      # Template email pengingat, undangan workspace, bantuan, verifikasi
+│       ├── layouts/                     # Sidebar, navigation, notification-panel, dashboard layout
+│       ├── profile/                     # Tampilan edit profil
+│       ├── reports/                     # history.blade.php (laporan riwayat siap cetak)
+│       ├── home.blade.php               # Dashboard tugas utama
+│       ├── schedule.blade.php           # Tampilan kalender & jadwal
+│       └── workspace.blade.php          # Halaman manajemen workspace & kolaborasi
+├── routes/
+│   ├── auth.php                         # Rute autentikasi Laravel Breeze
+│   ├── console.php                      # Penjadwalan notifications:send-due-reminders (tiap 10 menit)
+│   └── web.php                          # Rute web utama aplikasi
+├── tests/                               # Feature & Unit tests (PHPUnit)
 ├── composer.json
 ├── package.json
-├── artisan
-└── README.md
+└── vite.config.js
 ```
+
+---
+
+## Pengujian
+
+Jalankan test suite menggunakan PHPUnit / Artisan:
+```bash
+php artisan test
+```
+
+Untuk merapikan format kode PHP dengan Laravel Pint:
+```bash
+./vendor/bin/pint
+```
+
+---
 
 ## Troubleshooting
 
-### Error: "Class not found"
-Jalankan `composer dump-autoload`
+- **Lampiran tugas atau foto profil tidak tampil (404):**
+  Pastikan storage symlink sudah dibuat dengan `php artisan storage:link` dan hak akses tulis tersedia pada folder `storage/` dan `bootstrap/cache/`.
+- **Error Vite manifest / CSS & JS tidak termuat:**
+  Jalankan `npm run build` (untuk production) atau pastikan `npm run dev` sedang berjalan (untuk development).
+- **Email verifikasi atau pengingat tidak terkirim:**
+  Periksa konfigurasi `MAIL_*` di `.env` dan cek log error di `storage/logs/laravel.log`. Pastikan `php artisan schedule:work` (atau cron `schedule:run`) aktif agar pengingat otomatis berjalan.
+- **Google OAuth error `redirect_uri_mismatch`:**
+  Pastikan nilai `GOOGLE_REDIRECT_URI` di `.env` persis sama dengan *Authorized redirect URI* di Google Cloud Console serta host yang Anda akses (`localhost` vs `127.0.0.1`).
+- **Error "Class not found" setelah update dependensi:**
+  Jalankan `composer dump-autoload`.
 
-### Error Database Connection
-Periksa konfigurasi di `.env` dan pastikan database server berjalan.
-
-### Assets tidak dimuat
-Jalankan `npm run build` atau `npm run dev`
-
-### Permission Issues
-Pastikan folder `storage` dan `bootstrap/cache` dapat ditulis oleh web server.
-
-## Kontribusi
-
-Untuk berkontribusi:
-1. Fork repository
-2. Buat branch fitur baru
-3. Commit perubahan
-4. Push ke branch
-5. Buat Pull Request
+---
 
 ## Lisensi
 
-Proyek ini menggunakan lisensi MIT. Lihat file LICENSE untuk detail lebih lanjut.
-
-## Dukungan
-
-Jika ada pertanyaan atau masalah, silakan buat issue di repository GitHub atau hubungi tim development.
+Proyek ini menggunakan lisensi **MIT**.
